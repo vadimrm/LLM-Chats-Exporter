@@ -6,7 +6,9 @@
 Адаптер вызывается напрямую (без subprocess — CLI больше нет).
 Читает реальную базу ZCode (~/.zcode/cli/db/db.sqlite) ТОЛЬКО на чтение;
 при блокировке адаптер сам читает временную копию. Все создаваемые файлы —
-только в frontend/tests/_tmp/zcode_smoke.
+только в frontend/tests/_tmp/zcode_smoke. Проверка Z3 (чистота txt от
+markdown) — на синтетической базе-фикстуре (make_fixture_db, bug14,
+исправлено в 2.13b), а не на первом чате живой базы.
 """
 from __future__ import annotations
 
@@ -17,6 +19,15 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
+# доправка 2.38rc: сьют не зависит от каталога провайдеров ZCode и личных
+# правил машины (оба пути — на несуществующие файлы) — пределы модели у
+# ходов из учебной базы даёт только карта моделей; каталог с правилами
+# проверяют юниты на своих учебных файлах (test_ctx_window_238rc,
+# test_model_limits_238rc)
+os.environ["ZCODE_BUILTIN_PROVIDER_CONFIG_FILE"] = str(
+    ROOT / "frontend" / "tests" / "_tmp" / "no_catalog.json")
+os.environ["ZCODE_PERSONAL_PROVIDER_CONFIG_FILE"] = str(
+    ROOT / "frontend" / "tests" / "_tmp" / "no_rules.json")
 sys.path.insert(0, str(ROOT / "backend"))
 
 from adapter import AdapterError, ExportOptions, adapter_for  # noqa: E402
@@ -29,6 +40,8 @@ FAILURES: list[str] = []
 
 
 def check(name: str, cond: bool, detail: str = "") -> None:
+    """Зачёт одной проверки: PASS/FAIL в счётчики и вывод
+    (detail — пояснение при провале)."""
     global PASS_COUNT, FAIL_COUNT
     if cond:
         PASS_COUNT += 1
@@ -39,7 +52,49 @@ def check(name: str, cond: bool, detail: str = "") -> None:
         print(f"  FAIL  {name}" + (f" — {detail}" if detail else ""))
 
 
+def make_fixture_db(path: Path) -> None:
+    """Синтетическая база ZCode для Z3 (bug14, исправлено в 2.13b): одна
+    сессия «z3fix» с заранее заданным текстом — блок кода с языком
+    (```python), строка текста, начинающаяся с «```» и длиннее двух слов
+    (ломала старую проверку на живой базе), inline-код и жирный шрифт.
+    Проверка Z3 получает детерминированный корпус вместо первого чата
+    ЖИВОЙ базы владельца (самоссылка: содержимое сессии агента менялось
+    по ходу работы)."""
+    import json
+    import sqlite3
+    con = sqlite3.connect(path)
+    con.executescript("""
+        create table session (id text primary key, title text, directory text,
+            time_created int, time_updated int, time_deleted int,
+            time_archived int, task_type text, parent_id text, version text);
+        create table message (id text primary key, session_id text,
+            sequence int, data text, time_created int);
+        create table part (message_id text, sequence int, data text);
+        create table session_purge (session_id text primary key, state text);
+        create table model_usage (id text primary key, session_id text,
+            input_tokens int, started_at int, assistant_message_id text,
+            model_id text, variant text, agent text, duration_ms int);
+    """)
+    con.execute("insert into session values ('z3fix','Z3 фикс','C:/z3fix',"
+                "1,2,null,null,'interactive',null,'9.9.9')")
+    con.executemany("insert into message values (?,?,?,?,?)", [
+        ("m1", "z3fix", 1, json.dumps({"role": "user"}), 1),
+        ("m2", "z3fix", 2, json.dumps({"role": "assistant"}), 2),
+    ])
+    con.executemany("insert into part values (?,?,?)", [
+        ("m1", 1, json.dumps({"type": "text", "text":
+            "проверка Z3\n```python\nx = 1\n```\n"
+            "```json``` с надписью — три слова после решёток\nконец"})),
+        ("m2", 1, json.dumps({"type": "text", "text":
+            "Ответ с **жирным** и `кодом`"})),
+    ])
+    con.commit()
+    con.close()
+
+
 def main() -> int:
+    """Смоук ZCode: экспорт всех форматов из живой базы во временную
+    папку и проверки содержимого; код 0 — зелёный (итог — в выводе)."""
     db = Path.home() / ".zcode" / "cli" / "db" / "db.sqlite"
     print(f"База: {db}")
     shutil.rmtree(TMP, ignore_errors=True)
@@ -107,11 +162,16 @@ def main() -> int:
         check("Z2 заголовок и роли", text.startswith("# ")
               and "## 1. Вы" in text and "### " in text)
 
-    # --- Z3: txt + en + narration (чистота от markdown, Я8) ---
-    print("Z3. export_chat txt /lang en /narration")
+    # --- Z3: txt + en + narration на синтетической фикстуре (bug14, 2.13b:
+    # раньше — первый чат ЖИВОЙ базы, проверка была дата-зависимой) ---
+    print("Z3. export_chat txt /lang en /narration (фикстура №14)")
+    fix_db = TMP / "z3_fixture.sqlite"
+    make_fixture_db(fix_db)
+    fix_con = ad.open(fix_db)
     out_txt = TMP / "one_en"
-    ad.export_chat(con, dialog_id, out_txt,
-                   ExportOptions(fmt="txt", lang="en", narration=True))
+    ad.export_chat(fix_con, "z3fix", out_txt,
+                   ExportOptions(fmt="txt", lang="2", narration=True))
+    ad.close(fix_con)
     files_txt = sorted(out_txt.rglob("ZC-*.txt"))
     check("Z3 файл txt создан (папка проекта)", len(files_txt) == 1,
           str([p.name for p in files_txt]))
@@ -124,6 +184,14 @@ def main() -> int:
               all(not line.strip().startswith("```")
                   or len(line.strip().split()) <= 2
                       for line in text.splitlines()))
+        # чистота от markdown (Я8) на фиксированном корпусе: в тексте были
+        # блок ```python, строка «```json``` …» и inline-код — в txt не
+        # остаётся ни одной обратной кавычки; язык блока — отдельной строкой
+        check("Z3 txt: обратных кавычек нет (чистота от markdown)",
+              "`" not in text, text[:200])
+        check("Z3 txt: блок кода — язык строкой, код в { }, текст на месте",
+              "\npython\n{\nx = 1\n}" in text and "конец" in text,
+              text[:300])
 
     # --- Z4: tools в txt (ER-4) ---
     print("Z4. export_chat txt /tools")
@@ -200,7 +268,10 @@ def main() -> int:
         out_proj = TMP / "project"
         res_p = ad.export_chat(con, with_dir["id"], out_proj, ExportOptions(fmt="md"))
         ppath = Path(res_p["path"])
-        expected_leaf = with_dir["project"]
+        import filekit
+        # имя папки — после очистки недопустимых в имени знаков (в живой
+        # базе владельца имя проекта бывает с путём и двоеточием)
+        expected_leaf = filekit.safe_filename(with_dir["project"])
         check("Z10 файл в папке проекта — по ИМЕНИ проекта (р30)",
               ppath.parent.name == expected_leaf,
               f"parent={ppath.parent.name}, ожидался={expected_leaf!r}")
@@ -215,6 +286,20 @@ def main() -> int:
     check("Z11 один файл ZC-ALL-*.md",
           spath.is_file() and spath.name.startswith("ZC-ALL-"), str(res))
     check("Z11 sessions >= 1", res.get("sessions", 0) >= 1, str(res))
+    # доделка 2.38rc: прогресс пака — hook после каждого чата
+    import adapter
+    pack_seen: list = []
+    adapter.pack_hook = lambda done, total: pack_seen.append((done, total))
+    try:
+        res_p = ad.export_single_file(con, TMP / "single_progress",
+                                      ExportOptions(fmt="md"))
+    finally:
+        adapter.pack_hook = None
+    check("Z11 прогресс пака: событие на каждый чат, последнее (N, N)",
+          bool(pack_seen) and len(pack_seen) == res_p["sessions"]
+          and pack_seen[-1] == (res_p["sessions"], res_p["sessions"])
+          and all(total == res_p["sessions"] for _, total in pack_seen),
+          str(pack_seen[:5]))
     if spath.is_file():
         text = spath.read_text(encoding="utf-8-sig")
         check("Z11 несколько чатов внутри", text.count("## 1. Вы") >= 1)
@@ -238,6 +323,7 @@ def main() -> int:
 
 
 def json_loads(path: Path) -> dict:
+    """Прочитать JSON-файл экспорта (utf-8)."""
     import json
 
     return json.loads(path.read_text(encoding="utf-8"))

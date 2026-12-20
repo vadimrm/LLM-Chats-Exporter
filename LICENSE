@@ -1,24 +1,98 @@
+﻿Z.ai Chats Exporter by Vadim R.M.
+
+Экспорт чатов ZCode (© Z.ai) и AutoClaw (© Z.ai) в файлы MD, TXT, JSON и HTML
+
+Это неофициальный инструмент, не связан с Z.ai.
+
+1. Что считается оригиналом
+
+«Оригинальная программа» и «оригинальные исходные тексты» — это файлы, которые распространяет автор,
+в неизменном виде. Вместе с ними всегда идёт настоящий файл лицензии. Информация об авторе, ссылки
+на его сайт и все элементы GUI (в том числе кнопка доната) остаются на месте.
+
+2. Права любого пользователя
+
+Вы имеете право:
+- бесплатно пользоваться оригинальной программой (донаты приветствуются);
+- изучать оригинальные исходные тексты;
+- компилировать оригинальные исходные тексты и пользоваться результатом компиляции;
+- бесплатно распространять оригинальную программу и её исходные тексты — только в неизменном виде
+  и с этим файлом лицензии.
+
+Вы не имеете права:
+- изменять эту лицензию;
+- изменять оригинальные исходные тексты, распространять изменённые тексты, компилировать их и
+  пользоваться результатом их компиляции — в том числе изменять программу только для себя;
+- удалять или изменять информацию об авторе, ссылки на его сайт и кнопки (в том числе кнопку доната);
+- брать плату за распространение оригинальной программы и её исходных текстов.
+
+3. Дополнительные права у тех, кто сделал донат
+
+Тот, кто сделал донат автору, сверх прав из раздела 2 имеет право:
+- изменять программу как угодно для личного пользования — без права распространять изменённую версию;
+- распространять оригинальную (немодифицированную) программу на любых условиях, в том числе платно.
+
+4. Сторонние компоненты и чужие имена
+
+Программа собрана с использованием Python, tkinter и PyInstaller. Они распространяются по своим свободным
+лицензиям, и эти лицензии остаются в силе.
+Имена ZCode и AutoClaw полностью принадлежат Z.ai, настоящая программа с Z.ai не связана.
+
+5. Отказ от гарантий
+
+Программа и исходные тексты предоставляются «как есть», без каких-либо гарантий. Автор не отвечает ни
+за какой ущерб, возникший при использовании программы, включая потерю данных. Ответственность автора
+ограничена суммой вашего доната, если у вас есть подтверждение от автора о его получении.
+
+6. Изменение лицензии
+
+Лицензию может изменять только автор. Новая редакция действует для копий, полученных после её публикации.
+
+Copyright © 2026 by Vadim R. Madgazin, All Rights Reserved.
+
+------------------------------------------------------------
+
 Z.ai Chats Exporter by Vadim R.M.
-export AutoClaw and ZCode chats to Markdown, TXT and JSON
 
-MIT License
+Export ZCode (© Z.ai) and AutoClaw (© Z.ai) chats to MD, TXT, JSON and HTML files
 
-Copyright (c) 2026 Vadim Madgazin
+This is an unofficial tool, not affiliated with Z.ai.
 
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
+1. What counts as the original
 
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
+The "original program" and the "original source texts" are the files distributed by the author, unmodified. They always come with the genuine license file. The information about the author, links to his website and all GUI elements (including the Donate button) stay in place.
 
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
+2. Rights of any user
+
+You have the right to:
+- use the original program free of charge (donations are welcome);
+- study the original source texts;
+- compile the original source texts and use the result of the compilation;
+- distribute the original program and its source texts free of charge — only unmodified and with this license file.
+
+You do not have the right to:
+- change this license;
+- change the original source texts, distribute changed texts, compile them or use the result of their compilation — including changing the program only for yourself;
+- remove or change the information about the author, links to his website and buttons (including the Donate button);
+- charge for distributing the original program and its source texts.
+
+3. Additional rights of those who have made a donation
+
+Anyone who has made a donation to the author, in addition to the rights of section 2, has the right to:
+- modify the program in any way for personal use — without the right to distribute the modified version;
+- distribute the original (unmodified) program under any terms, including for a fee.
+
+4. Third-party components and other names
+
+The program is built with Python, tkinter and PyInstaller. They are distributed under their own free licenses, and those licenses remain in force.
+The names ZCode and AutoClaw belong entirely to Z.ai; this program is not affiliated with Z.ai.
+
+5. Disclaimer of warranty
+
+The program and the source texts are provided "as is", without any warranties. The author is not liable for any damage arising from the use of the program, including data loss. The author's liability is limited to the amount of your donation, if you have confirmation from the author of its receipt.
+
+6. Changes to the license
+
+Only the author may change the license. A new edition applies to copies obtained after its publication.
+
+Copyright © 2026 by Vadim R. Madgazin, All Rights Reserved.

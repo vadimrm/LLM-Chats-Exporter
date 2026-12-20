@@ -1,7 +1,7 @@
 ﻿# -*- coding: utf-8 -*-
-"""Смоук-тесты адаптера AutoClaw (backend/export_chat.py, раунд 19).
+"""Смоук-тесты адаптера AutoClaw (backend/autoclaw_export.py, раунд 19).
 
-Запуск из корня репозитория:  python frontend\\tests\\test_engine_smoke.py
+Запуск из корня репозитория:  python frontend\\tests\\test_autoclaw_smoke.py
 
 Адаптер вызывается напрямую (без subprocess — CLI больше нет).
 Все файлы, созданные тестами, лежат только в frontend/tests/_tmp.
@@ -17,6 +17,15 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
+# доправка 2.38rc: сьют не зависит от каталога провайдеров ZCode и личных
+# правил машины (оба пути — на несуществующие файлы) — пределы модели у
+# ходов из учебной базы даёт только карта моделей; каталог с правилами
+# проверяют юниты на своих учебных файлах (test_ctx_window_238rc,
+# test_model_limits_238rc)
+os.environ["ZCODE_BUILTIN_PROVIDER_CONFIG_FILE"] = str(
+    ROOT / "frontend" / "tests" / "_tmp" / "no_catalog.json")
+os.environ["ZCODE_PERSONAL_PROVIDER_CONFIG_FILE"] = str(
+    ROOT / "frontend" / "tests" / "_tmp" / "no_rules.json")
 sys.path.insert(0, str(ROOT / "backend"))
 
 from adapter import AdapterError, ExportOptions, adapter_for  # noqa: E402
@@ -29,6 +38,8 @@ FAILURES: list[str] = []
 
 
 def check(name: str, cond: bool, detail: str = "") -> None:
+    """Зачёт одной проверки: PASS/FAIL в счётчики и вывод
+    (detail — пояснение при провале)."""
     global PASS_COUNT, FAIL_COUNT
     if cond:
         PASS_COUNT += 1
@@ -40,6 +51,8 @@ def check(name: str, cond: bool, detail: str = "") -> None:
 
 
 def find_ac_db() -> Path | None:
+    """Свежая живая база AutoClaw (runtime.sqlite с последним mtime
+    из accounts/*) — или None, если не нашлась."""
     appdata = os.environ.get("APPDATA", "")
     cands = glob.glob(os.path.join(
         appdata, "AutoClaw*", "accounts", "*", "runtime", "runtime.sqlite"))
@@ -47,6 +60,8 @@ def find_ac_db() -> Path | None:
 
 
 def main() -> int:
+    """Смоук AutoClaw: экспорт всех форматов из живой базы во временную
+    папку и проверки содержимого; код 0 — зелёный (итог — в выводе)."""
     db = find_ac_db()
     print(f"База: {db}")
     print(f"Временная папка: {TMP}")
@@ -143,7 +158,7 @@ def main() -> int:
     # --- T3: en, формат txt ---
     print("T3. export_chat txt /lang en")
     out_txt = TMP / "one_en"
-    ad.export_chat(con, dialog_id, out_txt, ExportOptions(fmt="txt", lang="en"))
+    ad.export_chat(con, dialog_id, out_txt, ExportOptions(fmt="txt", lang="2"))
     files_txt = sorted(out_txt.rglob("AC-*.txt"))
     check("T3 файл txt создан", len(files_txt) == 1, str([p.name for p in files_txt]))
     if files_txt:
@@ -154,7 +169,7 @@ def main() -> int:
     # --- T4: zh, формат md ---
     print("T4. export_chat md /lang zh")
     out_zh = TMP / "one_zh"
-    ad.export_chat(con, dialog_id, out_zh, ExportOptions(fmt="md", lang="zh"))
+    ad.export_chat(con, dialog_id, out_zh, ExportOptions(fmt="md", lang="3"))
     files_zh = sorted(out_zh.rglob("AC-*.md"))
     check("T4 файл md создан", len(files_zh) == 1)
     if files_zh:
@@ -178,6 +193,20 @@ def main() -> int:
     check("T6 один файл AC-ALL-*.md",
           spath.is_file() and spath.name.startswith("AC-ALL-"), str(res))
     check("T6 sessions >= 1", res.get("sessions", 0) >= 1, str(res))
+    # доделка 2.38rc: прогресс пака — hook после каждого чата
+    import adapter
+    pack_seen: list = []
+    adapter.pack_hook = lambda done, total: pack_seen.append((done, total))
+    try:
+        res_p = ad.export_single_file(con, TMP / "single_progress",
+                                      ExportOptions(fmt="md"))
+    finally:
+        adapter.pack_hook = None
+    check("T6 прогресс пака: событие на каждый чат, последнее (N, N)",
+          bool(pack_seen) and len(pack_seen) == res_p["sessions"]
+          and pack_seen[-1] == (res_p["sessions"], res_p["sessions"])
+          and all(total == res_p["sessions"] for _, total in pack_seen),
+          str(pack_seen[:5]))
     if spath.is_file():
         text = spath.read_text(encoding="utf-8-sig")
         if rows[0].get("project"):
@@ -255,6 +284,23 @@ def main() -> int:
     check("T11 tools в txt при наличии в md",
           (not md_has) or ("Инструменты" in text11 and "🔧" in text11),
           f"md_has={md_has}")
+
+    # --- доделка 2.38rc: лимит 0 — без ограничения (сравнение с огромным лимитом) ---
+    lim0, limbig, lim5 = (TMP / "tools_lim0", TMP / "tools_limbig",
+                         TMP / "tools_lim5")
+    for folder, limit in ((lim0, 0), (limbig, 10 ** 7), (lim5, 5)):
+        ad.export_chat(con, dialog_id, folder,
+                       ExportOptions(fmt="txt", tools=True, tool_limit=limit))
+
+    def _one(folder):
+        files = sorted(folder.glob("AC-*.txt"))
+        return files[0].read_text(encoding="utf-8-sig") if files else ""
+
+    s0, sbig, s5 = _one(lim0), _one(limbig), _one(lim5)
+    check("доделка: tool_limit 0 — без ограничения (файл равен экспорту с лимитом 10 млн)",
+          bool(s0) and s0 == sbig, f"{len(s0)} / {len(sbig)}")
+    check("доделка: малый лимит по-прежнему режет (лимит 5 отличается от 0)",
+          (not md_has) or s5 != s0, f"md_has={md_has}")
 
     ad.close(con)
     return finish()
